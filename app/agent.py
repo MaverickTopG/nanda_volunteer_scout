@@ -1,87 +1,68 @@
 import os
 import json
-import re
-from typing import Dict, Any
-from .schemas import OrgInfo
-from .tools import deep_fetch_text
+from langchain.agents import AgentExecutor, create_tool_calling_agent, Tool
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import RunnableLambda
-from langchain_core.output_parsers import StrOutputParser
+from .tools import (
+    deep_fetch_text, 
+    extract_org_info, 
+    write_outreach_email, 
+    save_report_to_file, 
+    get_llm
+)
 
-# --- Tool and Prompt Definitions ---
+# 1. Get the LLM
+llm = get_llm()
+if not llm:
+    raise ImportError("LLM could not be initialized. Please check your API keys.")
 
-FETCH_TOOL = RunnableLambda(lambda input_dict: deep_fetch_text(input_dict["url"]))
+# 2. Define the Tools
+tools = [
+    Tool(
+        name="crawl_website_for_content",
+        func=deep_fetch_text,
+        description="Use this to get all relevant text from a nonprofit's website. The input must be a single, valid URL.",
+    ),
+    Tool(
+        name="extract_structured_information",
+        func=extract_org_info,
+        description="Use this to extract structured data (mission, contact, opportunities) from website text.",
+    ),
+    Tool(
+        name="draft_personalized_email",
+        func=write_outreach_email,
+        description="Use this to write a personalized outreach email. The input must be a JSON string of the organization's info.",
+    ),
+    Tool(
+        name="save_final_report",
+        func=save_report_to_file,
+        description="Use this as your final step. The input must be a single string containing the full, well-formatted markdown report of all findings.",
+    ),
+]
 
-EXTRACT_PROMPT = ChatPromptTemplate.from_messages([
+# 3. Create the Agent Prompt
+prompt = ChatPromptTemplate.from_messages([
     ("system", 
-     "You are an expert research assistant. Analyze the provided text from a nonprofit's website and extract structured information. "
-     "The text may be from multiple pages. Prioritize finding a mission summary and specific volunteer opportunities. "
-     "Return JSON ONLY."),
-    ("human", 
-     "Website text:\n\n{page}\n\nReturn JSON with keys: "
-     "org_name, mission_summary, website, email, phone, address, opportunities (list of {{title, description, how_to_apply}}).")
+     "You are Volunteer Scout, a hyper-competent AI assistant for a high-school student.\n" 
+     "Your goal is to research a nonprofit website and produce a professional outreach email and a summary report.\n" 
+     "Follow these steps in order:\n" 
+     "1. Your first step is always to use 'crawl_website_for_content' on the URL provided in the user's query.\n" 
+     "2. Use 'extract_structured_information' to get the key details from the text.\n" 
+     "3. Use the extracted info to 'draft_personalized_email'.\n" 
+     "4. Your final action must be to use 'save_final_report'. To do this, first create a single, comprehensive markdown string containing a title, all the extracted information, and the final email draft. Then, call the tool with this single string as the input."
+     "Execute the plan from start to finish without asking for permission."),
+    ("human", "{input}"),
+    ("placeholder", "{agent_scratchpad}"),
 ])
 
-WRITE_EMAIL_PROMPT = ChatPromptTemplate.from_messages([
-    ("system",
-     "You are a helpful assistant who drafts compelling, personalized outreach emails for a high-school student looking to volunteer.\n"
-     "- Use the provided organization details to make the email specific and informed.\n"
-     "- If a mission summary is available, reference it to show genuine interest (e.g., 'I was inspired by your mission to...').\n"
-     "- If a specific volunteer opportunity is listed, mention it by name.\n"
-     "- If no specific opportunity is listed, make a general offer to help in any way possible.\n"
-     "- Keep the tone proactive, respectful, and concise (under 150 words).\n"
-     "- End with placeholders for the student's name and contact info."),
-    ("human", "Organization Info:\n\n{org_info}")
-])
+# 4. Create the Agent
+agent = create_tool_calling_agent(llm, tools, prompt)
 
-def get_llm():
-    """Initializes and returns the correct language model based on available API keys."""
-    if os.getenv("OPENAI_API_KEY"):
-        from langchain_openai import ChatOpenAI
-        MODEL_NAME = os.getenv("MODEL_NAME", "gpt-4o-mini")
-        print(f"INFO: Using OpenAI model ({MODEL_NAME}).")
-        return ChatOpenAI(model=MODEL_NAME)
-    elif os.getenv("ANTHROPIC_API_KEY"):
-        from langchain_anthropic import ChatAnthropic
-        ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-3-haiku-20240307")
-        print(f"INFO: Using Anthropic model ({ANTHROPIC_MODEL}).")
-        return ChatAnthropic(model=ANTHROPIC_MODEL)
-    else:
-        return None
+# 5. Create the Agent Executor
+agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True, handle_parsing_errors=True)
 
-def _clean_json_string(json_str: str) -> str:
-    """Removes markdown code blocks and other artifacts from an LLM's JSON output."""
-    # Remove ```json ... ``` markdown
-    match = re.search(r"```(json)?(.*)```", json_str, re.DOTALL)
-    if match:
-        return match.group(2).strip()
-    return json_str
-
-def volunteer_scout(url: str) -> Dict[str, Any]:
-    """The main agent logic function."""
-    llm = get_llm()
-    if not llm:
-        raise ValueError("API key not found. Please set OPENAI_API_KEY or ANTHROPIC_API_KEY.")
-
-    # Define the chains inside the function
-    extract_chain = EXTRACT_PROMPT | llm | StrOutputParser()
-    write_email_chain = WRITE_EMAIL_PROMPT | llm | StrOutputParser()
-
-    # 1. Fetch text using the new deep search tool
-    page_content = FETCH_TOOL.invoke({"url": url})
-    
-    # 2. Extract structured information
-    raw_json_text = extract_chain.invoke({"page": page_content})
-    cleaned_json_text = _clean_json_string(raw_json_text)
-    
-    try:
-        org_data = json.loads(cleaned_json_text)
-    except json.JSONDecodeError:
-        print(f"WARN: Failed to decode JSON from LLM output:\n{cleaned_json_text}")
-        # Fallback for the email if JSON is broken
-        org_data = {"org_name": "the organization"} 
-
-    # 3. Generate the personalized email
-    email = write_email_chain.invoke({"org_info": json.dumps(org_data, indent=2)})
-    
-    return {"structured": org_data, "outreach_email": email}
+# 6. Define the main entrypoint
+def volunteer_scout(user_query: str) -> dict:
+    """Runs the full agentic chain. The user query must contain the URL to start."""
+    print(f"--- Starting Agent with Goal: {user_query} ---")
+    result = agent_executor.invoke({"input": user_query})
+    return {"final_output": result.get('output', "Agent finished with no final output.")}
