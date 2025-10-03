@@ -1,0 +1,16 @@
+[Unit]
+Description=NANDA VolunteerScout Agent
+After=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/nanda_volunteer_scout
+EnvironmentFile=/home/ubuntu/nanda_volunteer_scout/service.env
+ExecStart=/home/ubuntu/.venv/bin/python -m app.run_adapter
+Restart=always
+RestartSec=5
+StandardOutput=append:/home/ubuntu/nanda_volunteer_scout/out.log
+StandardError=append:/home/ubuntu/nanda_volunteer_scout/out.log
+
+[Install]
+WantedBy=multi-user.target
