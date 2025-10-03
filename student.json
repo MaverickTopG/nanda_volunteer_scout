@@ -1,0 +1,19 @@
+{
+  "name": "Alex Doe",
+  "grade": 11,
+  "location": "Marin County, CA",
+  "availability": "weekends and after 4 PM on weekdays",
+  "skills": [
+    "social media management (Instagram, TikTok)",
+    "basic video editing",
+    "community outreach",
+    "event organizing"
+  ],
+  "causes": [
+    "animal welfare",
+    "environmental conservation"
+  ],
+  "constraints": [
+    "requires remote or weekend opportunities"
+  ]
+}

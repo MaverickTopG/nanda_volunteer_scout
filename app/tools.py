@@ -1,119 +1,153 @@
-import httpx, re, os, json
+import httpx
+import os
+import json
+import re
+from collections import deque
+from urllib.parse import urljoin, urlparse
+from urllib import robotparser
 from bs4 import BeautifulSoup
 from readability import Document
-from urllib.parse import urljoin, urlparse
+from tenacity import retry, wait_exponential, stop_after_attempt
+from json_repair import repair_json
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
-# --- LLM PROVIDER --- #
+from .schemas import AgentOutput, EmailDraft
 
-def get_llm():
-    """Initializes and returns the correct language model based on available API keys."""
+# --- LLM PROVIDER (centralized) ---
+def get_llm(temperature=0.2):
     if os.getenv("OPENAI_API_KEY"):
         from langchain_openai import ChatOpenAI
-        MODEL_NAME = os.getenv("MODEL_NAME", "gpt-4o-mini")
-        return ChatOpenAI(model=MODEL_NAME, temperature=0.2) # Lower temperature for more focused output
-    elif os.getenv("ANTHROPIC_API_KEY"):
-        from langchain_anthropic import ChatAnthropic
-        ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-3-haiku-20240307")
-        return ChatAnthropic(model=ANTHROPIC_MODEL, temperature=0.2)
+        return ChatOpenAI(model=os.getenv("MODEL_NAME", "gpt-4o-mini"), temperature=temperature)
     return None
 
-# --- TOOL DEFINITIONS --- #
+# --- 1. Resilient Crawler --- #
+ROBOTS_CACHE = {}
+def is_allowed(url: str, user_agent: str) -> bool:
+    base_url = urlparse(url).scheme + "://" + urlparse(url).netloc
+    robots_url = urljoin(base_url, "/robots.txt")
+    if robots_url in ROBOTS_CACHE: rp = ROBOTS_CACHE[robots_url]
+    else:
+        rp = robotparser.RobotFileParser(); rp.set_url(robots_url)
+        try: rp.read(); ROBOTS_CACHE[robots_url] = rp
+        except: return True
+    return rp.can_fetch(user_agent, url)
 
-def _get_clean_text(html_content: str) -> str:
-    doc = Document(html_content)
-    html = doc.summary(html_partial=True)
-    text = BeautifulSoup(html, "html.parser").get_text("\n", strip=True)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+@retry(wait=wait_exponential(min=1, max=8), stop=stop_after_attempt(3))
+def http_get(url: str, user_agent: str = "VolunteerScout/1.0") -> httpx.Response:
+    if not is_allowed(url, user_agent): raise RuntimeError(f"Blocked by robots.txt for {url}")
+    with httpx.Client(timeout=15, follow_redirects=True, headers={"User-Agent": user_agent}) as client:
+        response = client.get(url); response.raise_for_status(); return response
 
-def deep_fetch_text(url: str, max_links: int = 5) -> str:
-    """Fetches text from a URL, finds relevant internal links, and returns all text combined."""
-    # ... [implementation is unchanged] ...
-    try:
-        with httpx.Client(follow_redirects=True, timeout=15, headers={"User-Agent": "VolunteerScout/1.0"}) as client:
-            main_response = client.get(url)
-            main_response.raise_for_status()
-            main_content_html = main_response.text
-            all_text = [_get_clean_text(main_content_html)]
-            visited_urls = {url}
-            soup = BeautifulSoup(main_content_html, "html.parser")
-            base_domain = urlparse(url).netloc
-            relevant_links = set()
-            keywords = ['about', 'contact', 'volunteer', 'mission', 'opportunities', 'careers']
+def crawl_website(start_url: str, max_pages: int = 8, max_depth: int = 2, char_limit: int = 200000) -> dict:
+    user_agent = "VolunteerScout/1.0"; queue = deque([(start_url, 0)]); visited = set(); all_text = []; sources = set(); total_chars = 0
+    priority_keywords = ['about', 'contact', 'volunteer', 'mission', 'involved', 'program']
+    while queue and len(visited) < max_pages:
+        url, depth = queue.popleft()
+        if url in visited or depth > max_depth: continue
+        try:
+            response = http_get(url, user_agent); visited.add(url); sources.add(url)
+            if 'text/html' not in response.headers.get('content-type', ''): continue
+            doc = Document(response.text); text = BeautifulSoup(doc.summary(html_partial=True), "html.parser").get_text(" ", strip=True)
+            if total_chars + len(text) > char_limit: text = text[:char_limit - total_chars]; all_text.append(text); break
+            all_text.append(text); total_chars += len(text)
+            soup = BeautifulSoup(response.text, "html.parser"); base_domain = urlparse(start_url).netloc
+            links_to_add = []
             for a_tag in soup.find_all('a', href=True):
-                link_url = a_tag['href']
-                if any(keyword in link_url.lower() for keyword in keywords):
-                    full_url = urljoin(url, link_url)
-                    if urlparse(full_url).netloc == base_domain and full_url not in visited_urls:
-                        relevant_links.add(full_url)
-            links_to_fetch = list(relevant_links)[:max_links]
-            for link in links_to_fetch:
-                if link not in visited_urls:
-                    try:
-                        response = client.get(link)
-                        response.raise_for_status()
-                        all_text.append(_get_clean_text(response.text))
-                        visited_urls.add(link)
-                    except httpx.RequestError:
-                        pass
-        return "\n\n--- PAGE BREAK ---\n\n".join(all_text)
-    except httpx.RequestError as e:
-        return f"Error fetching {url}: {e}"
+                link_url = urljoin(url, a_tag['href'])
+                if urlparse(link_url).netloc == base_domain and link_url not in visited:
+                    if any(keyword in link_url.lower() for keyword in priority_keywords): links_to_add.insert(0, (link_url, depth + 1))
+                    else: links_to_add.append((link_url, depth + 1))
+            queue.extend(links_to_add)
+        except Exception as e: print(f"WARN: Failed to process {url}: {e}")
+    return {"text": "\n\n".join(all_text), "sources": list(sources)}
 
-def _clean_json_string(json_str: str) -> str:
-    match = re.search(r"```(json)?(.*)```", json_str, re.DOTALL)
-    if match:
-        return match.group(2).strip()
-    return json_str
-
-def extract_org_info(website_text: str) -> dict:
-    """Analyzes website text to extract structured info about a nonprofit."""
-    llm = get_llm()
-    if not llm: return {"error": "LLM not available. Check API key."}
-    EXTRACT_PROMPT = ChatPromptTemplate.from_messages([
-        ("system", "You are an expert research assistant... Return JSON ONLY."),
-        ("human", "Website text:\n\n{page}\n\nReturn JSON with keys: org_name, mission_summary, website, email, phone, address, opportunities (list of {{title, description, how_to_apply}}).")
-    ])
-    extract_chain = EXTRACT_PROMPT | llm | StrOutputParser()
-    raw_json_text = extract_chain.invoke({"page": website_text})
-    cleaned_json_text = _clean_json_string(raw_json_text)
+# --- 2. Structured Extraction --- #
+def safe_parse_org_info(raw_llm_output: str) -> dict:
     try:
-        return json.loads(cleaned_json_text)
-    except json.JSONDecodeError:
-        return {"error": "Failed to decode JSON from LLM output."}
+        repaired = repair_json(raw_llm_output)
+        data = AgentOutput.model_validate_json(repaired)
+        return data.model_dump()
+    except Exception as e:
+        return {"error": f"Output validation failed: {e}"}
 
-def write_outreach_email(org_info_json: str) -> str:
-    """Drafts a professional, personalized outreach email to a nonprofit."""
-    llm = get_llm()
-    if not llm: return "Error: LLM not available. Check API key."
-    WRITE_EMAIL_PROMPT = ChatPromptTemplate.from_messages([
-        ("system",
-         "You are a career coach assisting a high-school student. Draft a professional and compelling outreach email.\n" 
-         "- The tone should be proactive, respectful, and concise (under 150 words).\n" 
-         "- Personalize the email by referencing the nonprofit's specific mission statement.\n" 
-         "- If a specific volunteer opportunity is mentioned, express direct interest in it. If not, make a proactive general offer to help.\n" 
-         "- Conclude with a clear call to action, such as asking for the best person to contact or suggesting a brief chat.\n" 
-         "- End with placeholders: [Your Name] and [Your Contact Information]."),
-        ("human", "Draft an email based on this information:\n\n{org_info}")
+# --- 3. Email Drafting --- #
+def draft_emails(org_info: dict, student_profile: dict) -> dict:
+    llm = get_llm(temperature=0.5)
+    if not llm: return {"error": "LLM not available."}
+    base_prompt = (
+        "You are a strategic career advisor... Your task is to draft a hyper-personalized and strategic outreach email.\n"
+        "- Analyze the Student's Profile and the Organization's Info.\n"
+        "- Connect the student's specific skills to the organization's mission or needs.\n"
+        "- Conclude with a clear call to action and placeholders for name/contact."
+    )
+    warm_prompt = ChatPromptTemplate.from_messages([
+        ("system", base_prompt + "\n- The tone should be warm, enthusiastic, and concise (under 130 words)."),
+        ("human", "Student Profile:\n{profile}\n\nOrganization Info:\n{org_info}")
     ])
-    write_email_chain = WRITE_EMAIL_PROMPT | llm | StrOutputParser()
-    return write_email_chain.invoke({"org_info": org_info_json})
+    warm_chain = warm_prompt | llm | StrOutputParser()
+    warm_email_body = warm_chain.invoke({"org_info": json.dumps(org_info), "profile": json.dumps(student_profile)})
+    crisp_prompt = ChatPromptTemplate.from_messages([
+        ("system", base_prompt + "\n- The tone should be professional, direct, and crisp (under 130 words).\n- Add a follow-up one-liner like 'If I don’t hear back, I’ll check in next week.'"),
+        ("human", "Student Profile:\n{profile}\n\nOrganization Info:\n{org_info}")
+    ])
+    crisp_chain = crisp_prompt | llm | StrOutputParser()
+    crisp_email_body = crisp_chain.invoke({"org_info": json.dumps(org_info), "profile": json.dumps(student_profile)})
+    return {
+        "warm_concise": EmailDraft(subject=f"Volunteering Inquiry for {org_info.get('org_name', 'your organization')}", body=warm_email_body).model_dump(),
+        "professional_crisp": EmailDraft(subject=f"Inquiry Regarding Volunteer Opportunities at {org_info.get('org_name', 'your organization')}", body=crisp_email_body).model_dump()
+    }
 
-def save_report_to_file(report_content: str) -> str:
-    """Saves the provided content to a markdown file. The filename is derived from the content."""
-    org_name = "Volunteer_Scout_Report" # Default
-    # Try to find the org name in the report itself for a better filename
-    match = re.search(r"Organization Name:\s*(.*)", report_content, re.IGNORECASE)
-    if match:
-        found_name = match.group(1).strip()
-        if found_name:
-            org_name = found_name.replace(' ', '_').replace('&', 'and')
+# --- 4. Reporting --- #
+def assemble_report(output: dict, student_name: str) -> str:
+    """Assembles the final markdown report from the agent's output."""
+    report = []
+    org_name = output.get("org_name", "N/A")
+    report.append(f"# {org_name} — Opportunity Brief")
+    report.append(f"**Mission:** {output.get('org_summary', 'Not found')}")
+    
+    contacts = output.get("org_contacts", {})
+    report.append("\n## Contacts")
+    report.append(f"- **Email:** {contacts.get('email', 'Not found')}")
+    report.append(f"- **Phone:** {contacts.get('phone', 'Not found')}")
+    
+    opportunities = output.get("opportunities", [])
+    if opportunities:
+        report.append("\n## Opportunities")
+        for op in opportunities:
+            report.append(f"\n### {op.get('title')}")
+            report.append(f"> {op.get('summary')}")
+            report.append(f"- **Commitment:** {op.get('commitment', 'N/A')}")
+            report.append(f"- **Apply:** {op.get('how_to_apply', 'N/A')}")
 
-    filename = f"{org_name}_Report.md"
+    fit = output.get("fit_assessment", [])
+    if fit:
+        report.append(f"\n## Fit for {student_name}")
+        for point in fit:
+            report.append(f"- {point}")
+
+    emails = output.get("email_drafts", {})
+    if emails:
+        report.append("\n## Email Drafts")
+        for tone, draft in emails.items():
+            report.append(f"\n### Tone: {tone.replace('_', ' ').title()}")
+            report.append(f"**Subject:** {draft.get('subject')}")
+            report.append("\n---\n")
+            report.append(draft.get('body'))
+            report.append("\n---")
+
+    sources = output.get("sources", [])
+    if sources:
+        report.append("\n## Sources")
+        for url in sources:
+            report.append(f"- {url}")
+            
+    return "\n".join(report)
+
+def save_report_locally(report_content: str, org_name: str) -> str:
+    filename = f"{org_name.replace(' ', '_').replace('/', '_')}_Report.md"
     try:
-        with open(filename, 'w') as f:
-            f.write(report_content)
-        return f"Successfully saved report to {filename}"
+        with open(filename, 'w') as f: f.write(report_content)
+        return os.path.abspath(filename)
     except Exception as e:
         return f"Error saving file: {e}"

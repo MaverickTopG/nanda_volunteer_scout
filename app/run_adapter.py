@@ -1,60 +1,52 @@
-"""
-Wrap your custom agent with the NANDA adapter so it’s discoverable and chat-able
-via NANDA Chat.
-"""
 import os
 import json
-from nanda_adapter import NANDA  # Updated import
-from app.agent import volunteer_scout
+from nanda_adapter import NandaAdapter
+from app.agent import run_agent_graph
+from app.schemas import StudentProfile
 
-def create_volunteer_scout_improvement():
+
+def handle_message(payload: dict) -> dict:
     """
-    Creates the agent logic function for the NANDA adapter.
-    This wrapper handles the string-based input/output for the adapter.
+    The bridge between the NANDA Chat and the agent graph.
+    It expects a payload with: { "input": { "target_url": "...", "student_profile": {...} } }
     """
-    def volunteer_scout_logic(message_text: str) -> str:
-        """
-        Takes a URL as input from the chat, runs the volunteer_scout agent,
-        and returns the result as a JSON string.
-        """
-        url = message_text.strip()
+    try:
+        user_input = payload.get("input", {})
+        target_url = user_input.get("target_url")
+        student_profile_data = user_input.get("student_profile", {})
 
-        # Basic validation to ensure the input is a URL
-        if not (url.startswith('http://') or url.startswith('https://')):
-            return json.dumps({"error": "Please provide a valid URL starting with http:// or https://"})
+        if not target_url:
+            return {"ok": False, "error": "Input must contain a 'target_url'."}
 
-        try:
-            # Call the main agent logic from agent.py
-            result = volunteer_scout(url)
-            # Return the structured result as a JSON string
-            return json.dumps(result, indent=2)
-        except Exception as e:
-            # Log the exception for debugging and return an error message
-            print(f"Error in volunteer_scout_logic: {e}")
-            return json.dumps({"error": str(e)})
+        # Run the full agent graph
+        final_output = run_agent_graph(
+            target_url=target_url,
+            student_profile=student_profile_data
+        )
 
-    return volunteer_scout_logic
+        return {"ok": True, "result": final_output}
+
+    except Exception as e:
+        # Provide a detailed error message back to the chat
+        import traceback
+        return {"ok": False, "error": f"An exception occurred: {str(e)}
+{traceback.format_exc()}"}
 
 def main():
     """
-    Initializes and runs the NANDA adapter for the VolunteerScout agent.
+    Initializes and runs the NANDA adapter for production deployment.
     """
-    # Create the agent function that NANDA will call
-    my_agent_logic = create_volunteer_scout_improvement()
-
-    # Initialize NANDA with your agent's logic
-    nanda = NANDA(my_agent_logic)
-
-    # The new documentation requires ANTHROPIC_API_KEY and DOMAIN_NAME
-    anthropic_key = os.getenv("ANTHROPIC_API_KEY")
-    domain = os.getenv("DOMAIN_NAME")
-
-    if not anthropic_key or not domain:
-        print("Error: ANTHROPIC_API_KEY and DOMAIN_NAME environment variables are required.")
-        return
-
-    # Start the server; this will block and handle requests
-    nanda.start_server_api(anthropic_key, domain)
+    adapter = NandaAdapter(
+        agent_name=os.getenv("AGENT_NAME", "VolunteerScout"),
+        domain=os.getenv("DOMAIN_NAME"),
+        ssl_cert_path=os.getenv("SSL_FULLCHAIN", "./fullchain.pem"),
+        ssl_key_path=os.getenv("SSL_PRIVKEY", "./privkey.pem"),
+        handler=handle_message
+    )
+    print("INFO: Starting NandaAdapter for VolunteerScout...")
+    print(f"INFO: Agent Name: {os.getenv('AGENT_NAME', 'VolunteerScout')}")
+    print(f"INFO: Domain: {os.getenv('DOMAIN_NAME')}")
+    adapter.run() # This blocks and listens for requests
 
 if __name__ == "__main__":
     main()

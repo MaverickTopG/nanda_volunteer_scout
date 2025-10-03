@@ -1,68 +1,122 @@
 import os
 import json
-from langchain.agents import AgentExecutor, create_tool_calling_agent, Tool
+from typing import TypedDict, List, Optional
+from langgraph.graph import StateGraph, END
 from langchain_core.prompts import ChatPromptTemplate
-from .tools import (
-    deep_fetch_text, 
-    extract_org_info, 
-    write_outreach_email, 
-    save_report_to_file, 
-    get_llm
-)
+from langchain_core.output_parsers import StrOutputParser
 
-# 1. Get the LLM
-llm = get_llm()
-if not llm:
-    raise ImportError("LLM could not be initialized. Please check your API keys.")
+from .tools import crawl_website, safe_parse_org_info, draft_emails, assemble_report, save_report_locally
+from .schemas import StudentProfile, AgentOutput
 
-# 2. Define the Tools
-tools = [
-    Tool(
-        name="crawl_website_for_content",
-        func=deep_fetch_text,
-        description="Use this to get all relevant text from a nonprofit's website. The input must be a single, valid URL.",
-    ),
-    Tool(
-        name="extract_structured_information",
-        func=extract_org_info,
-        description="Use this to extract structured data (mission, contact, opportunities) from website text.",
-    ),
-    Tool(
-        name="draft_personalized_email",
-        func=write_outreach_email,
-        description="Use this to write a personalized outreach email. The input must be a JSON string of the organization's info.",
-    ),
-    Tool(
-        name="save_final_report",
-        func=save_report_to_file,
-        description="Use this as your final step. The input must be a single string containing the full, well-formatted markdown report of all findings.",
-    ),
-]
+# --- 1. Define Graph State (Corrected) ---
 
-# 3. Create the Agent Prompt
-prompt = ChatPromptTemplate.from_messages([
-    ("system", 
-     "You are Volunteer Scout, a hyper-competent AI assistant for a high-school student.\n" 
-     "Your goal is to research a nonprofit website and produce a professional outreach email and a summary report.\n" 
-     "Follow these steps in order:\n" 
-     "1. Your first step is always to use 'crawl_website_for_content' on the URL provided in the user's query.\n" 
-     "2. Use 'extract_structured_information' to get the key details from the text.\n" 
-     "3. Use the extracted info to 'draft_personalized_email'.\n" 
-     "4. Your final action must be to use 'save_final_report'. To do this, first create a single, comprehensive markdown string containing a title, all the extracted information, and the final email draft. Then, call the tool with this single string as the input."
-     "Execute the plan from start to finish without asking for permission."),
-    ("human", "{input}"),
-    ("placeholder", "{agent_scratchpad}"),
-])
+class GraphState(TypedDict):
+    """Defines the state that is passed between nodes in the graph."""
+    target_url: str
+    student_profile: StudentProfile
+    output_format: str
+    crawled_text: str
+    sources: List[str]
+    raw_llm_output: str # Added missing key
+    agent_output: Optional[AgentOutput] = None
+    final_report: Optional[str] = None
+    report_path: Optional[str] = None
+    error_message: Optional[str] = None
 
-# 4. Create the Agent
-agent = create_tool_calling_agent(llm, tools, prompt)
+# --- 2. Define Graph Nodes (Corrected) ---
 
-# 5. Create the Agent Executor
-agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True, handle_parsing_errors=True)
+def get_llm(temperature=0.2):
+    if os.getenv("OPENAI_API_KEY"):
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(model=os.getenv("MODEL_NAME", "gpt-4o-mini"), temperature=temperature)
+    return None
 
-# 6. Define the main entrypoint
-def volunteer_scout(user_query: str) -> dict:
-    """Runs the full agentic chain. The user query must contain the URL to start."""
-    print(f"--- Starting Agent with Goal: {user_query} ---")
-    result = agent_executor.invoke({"input": user_query})
-    return {"final_output": result.get('output', "Agent finished with no final output.")}
+def crawl_node(state: GraphState):
+    print("--- CRAWLING ---")
+    url = state["target_url"]
+    crawl_result = crawl_website(url)
+    return {"crawled_text": crawl_result["text"], "sources": crawl_result["sources"]}
+
+def extraction_node(state: GraphState):
+    print("--- EXTRACTING --- ")
+    llm = get_llm()
+    if not llm: return {"error_message": "LLM not configured."}
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", "You are an expert research assistant... Your output must be a single JSON object matching the AgentOutput schema."),
+        ("human", "Please extract all information from the following text based on the user's request.\nText: {page_text}\nProfile: {profile}\nSchema: {schema}")
+    ])
+    extractor = prompt | llm | StrOutputParser()
+    raw_output = extractor.invoke({
+        "page_text": state["crawled_text"],
+        "profile": state["student_profile"].model_dump_json(indent=2),
+        "schema": json.dumps(AgentOutput.model_json_schema(), indent=2)
+    })
+    return {"raw_llm_output": raw_output}
+
+def validation_and_enrichment_node(state: GraphState):
+    print("--- VALIDATING & ENRICHING --- ")
+    parsed_data = safe_parse_org_info(state["raw_llm_output"])
+    if "error" in parsed_data:
+        return {"error_message": parsed_data["error"]}
+    
+    parsed_data['sources'] = state['sources']
+    emails = draft_emails(parsed_data, state["student_profile"].model_dump())
+    parsed_data['email_drafts'] = emails
+    
+    return {"agent_output": AgentOutput.model_validate(parsed_data)}
+
+def report_node(state: GraphState):
+    print("--- ASSEMBLING REPORT --- ")
+    report_content = assemble_report(state["agent_output"].model_dump(), state["student_profile"].name)
+    return {"final_report": report_content}
+
+def save_report_node(state: GraphState):
+    print("--- SAVING REPORT --- ")
+    org_name = state["agent_output"].org_name
+    report_path = save_report_locally(state["final_report"], org_name)
+    final_output_with_path = state["agent_output"].model_copy()
+    final_output_with_path.report_path = report_path
+    return {"agent_output": final_output_with_path}
+
+# --- 3. Build the Graph ---
+
+workflow = StateGraph(GraphState)
+workflow.add_node("crawl", crawl_node)
+workflow.add_node("extract", extraction_node)
+workflow.add_node("validate_and_enrich", validation_and_enrichment_node)
+workflow.add_node("assemble_report", report_node)
+workflow.add_node("save_report", save_report_node)
+
+workflow.set_entry_point("crawl")
+workflow.add_edge("crawl", "extract")
+workflow.add_edge("extract", "validate_and_enrich")
+workflow.add_edge("validate_and_enrich", "assemble_report")
+workflow.add_edge("assemble_report", "save_report")
+workflow.add_edge("save_report", END)
+
+app = workflow.compile()
+
+# --- 4. Main Entrypoint (Corrected) ---
+
+def run_agent_graph(target_url: str, student_profile: dict, output_format: str = "both") -> dict:
+    """Runs the full agent graph and returns the final, validated AgentOutput."""
+    load_env()
+    inputs = {
+        "target_url": target_url,
+        "student_profile": StudentProfile.model_validate(student_profile),
+        "output_format": output_format
+    }
+    final_state = app.invoke(inputs)
+    if final_state.get("agent_output"):
+        return final_state["agent_output"].model_dump()
+    else:
+        return {"error": final_state.get("error_message", "Unknown error occurred.")}
+
+def load_env(file_path='service.env'):
+    if os.path.exists(file_path):
+        with open(file_path) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    key, value = line.split('=', 1)
+                    os.environ.setdefault(key.strip(), value.strip())
