@@ -28,6 +28,7 @@ except (ImportError, AttributeError):  # pragma: no cover - fallback path
     NandaAdapter = None  # type: ignore
 
 ALLOWED_OUTPUT_FORMATS = {"json", "markdown", "both", "summary"}
+SCHEMA_VERSION = "1.0.0"
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUTPUTS_DIR = BASE_DIR / "outputs"
 
@@ -152,7 +153,7 @@ def _to_json_safe(value: Any) -> Any:
     return value
 
 
-def _apply_output_format(result: Dict[str, Any], output_format: str) -> Dict[str, Any]:
+def _apply_output_format(result: Dict[str, Any], output_format: str, detail: bool) -> Dict[str, Any]:
     if output_format == "summary" and isinstance(result, dict):
         summary = {
             "org_name": result.get("org_name"),
@@ -165,18 +166,34 @@ def _apply_output_format(result: Dict[str, Any], output_format: str) -> Dict[str
             summary["email_drafts"] = {first_key: drafts[first_key]}
         else:
             summary["email_drafts"] = {}
+        contacts = result.get("org_contacts") or {}
+        if contacts:
+            contacts_copy = {k: v for k, v in contacts.items() if v}
+            if isinstance(contacts_copy.get("social"), list) and not contacts_copy["social"]:
+                contacts_copy.pop("social", None)
+            summary["org_contacts"] = contacts_copy
         sources = result.get("sources") or []
         summary["sources"] = sources[:3] if isinstance(sources, list) else sources
         return summary
+    if not detail and isinstance(result, dict):
+        trimmed = dict(result)
+        contacts = trimmed.get("org_contacts")
+        if isinstance(contacts, dict) and isinstance(contacts.get("social"), list) and not contacts["social"]:
+            contacts.pop("social", None)
+        return trimmed
     return result
 
 
-def _build_response_metadata() -> Dict[str, str]:
-    return {
+def _build_response_metadata(duration_ms: float | None = None) -> Dict[str, Any]:
+    metadata: Dict[str, Any] = {
         "request_id": str(uuid4()),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "agent_version": os.getenv("AGENT_VERSION", "v1.0.0"),
+        "schema_version": SCHEMA_VERSION,
     }
+    if duration_ms is not None:
+        metadata["duration_ms"] = round(duration_ms, 2)
+    return metadata
 
 
 def handle_message(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -193,19 +210,25 @@ def handle_message(payload: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(student_profile, dict):
         return {"ok": False, "error": "'student_profile' must be an object if provided.", "metadata": _build_response_metadata()}
 
-    output_format = data.get("output_format", "both")
-    if output_format not in ALLOWED_OUTPUT_FORMATS:
+    provided_format = data.get("output_format")
+    if provided_format is not None and provided_format not in ALLOWED_OUTPUT_FORMATS:
         return {
             "ok": False,
             "error": "'output_format' must be one of 'json', 'markdown', 'both', or 'summary'.",
             "metadata": _build_response_metadata(),
         }
 
+    detail = data.get("detail", False)
+    if not isinstance(detail, bool):
+        return {"ok": False, "error": "'detail' must be a boolean if provided.", "metadata": _build_response_metadata()}
+
+    output_format = provided_format or ("summary" if not detail else "both")
+
     paste_text = data.get("paste_text")
     if paste_text is not None and not isinstance(paste_text, str):
         return {"ok": False, "error": "'paste_text' must be a string if provided.", "metadata": _build_response_metadata()}
 
-    metadata = _build_response_metadata()
+    start_ts = time.perf_counter()
 
     try:
         result = run_agent_graph(
@@ -215,16 +238,19 @@ def handle_message(payload: Dict[str, Any]) -> Dict[str, Any]:
             text_input=paste_text,
         )
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc), "metadata": metadata}
+        duration_ms = (time.perf_counter() - start_ts) * 1000
+        return {"ok": False, "error": str(exc), "metadata": _build_response_metadata(duration_ms)}
 
     if isinstance(result, AgentOutput):
         serialized = result.model_dump(mode="json")
     else:
         serialized = _to_json_safe(result)
 
-    formatted = _apply_output_format(serialized, output_format)
+    formatted = _apply_output_format(serialized, output_format, detail)
 
-    return {"ok": True, "result": formatted, "metadata": metadata}
+    duration_ms = (time.perf_counter() - start_ts) * 1000
+
+    return {"ok": True, "result": formatted, "metadata": _build_response_metadata(duration_ms)}
 
 
 def _ensure_health() -> None:

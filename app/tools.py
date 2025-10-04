@@ -18,6 +18,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
 from langdetect import detect
+import re
 
 from .schemas import AgentOutput, EmailDraft, ContactField, FieldMetadata, SourceLink
 
@@ -90,7 +91,9 @@ def _canonicalize_url(url: str) -> str:
 def _extract_title(html_content: str) -> str:
     soup = BeautifulSoup(html_content, "html.parser")
     if soup.title and soup.title.string:
-        return soup.title.string.strip()
+        title = soup.title.string.strip()
+        title = re.sub(r"\s*[-–—]\s*$", "", title)
+        return title
     return ""
 
 def crawl_website(start_url: str, max_pages: int = 8, max_depth: int = 2, char_limit: int = 200000, timeout: int = 15) -> dict:
@@ -227,6 +230,8 @@ def enrich_agent_output(structured_data: AgentOutput, sources_info: list[dict], 
         if not url:
             continue
         title = item.get("title") or None
+        if title:
+            title = re.sub(r"\s*[-–—]\s*$", "", title.strip())
         try:
             source_links.append(SourceLink(url=url, title=title))
         except Exception:
@@ -267,6 +272,11 @@ def enrich_agent_output(structured_data: AgentOutput, sources_info: list[dict], 
     elif contact_link:
         contacts.phone = ContactField(value=None, confidence="Low", source_url=contact_link.url)
 
+    if contacts.address and not contacts.address.source_url:
+        address_link = _match_source_link(deduped, ["contact", "visit", "location", "address"]) or contact_link or primary_link
+        if address_link:
+            contacts.address.source_url = address_link.url
+
     for opportunity in structured_data.opportunities:
         keywords = [opportunity.title.lower()]
         opportunity_link = _match_source_link(deduped, keywords) or primary_link
@@ -294,14 +304,14 @@ def generate_fit_assessment(org_info: dict, student_profile: dict) -> list[str]:
         shift_phrase = "weekend"
 
     bullets = [
-        f"Deliver two 3-hour {shift_phrase} shifts to stabilise kennel coverage within 4 weeks.",
+        f"Deliver two 3-hour {shift_phrase} shifts to stabilize kennel coverage within 4 weeks.",
         "Boost adoption reach by 25% via a 5-post, 2-reel social campaign.",
     ]
 
     if any(skill.lower().strip() == "fundraising" for skill in student_profile.get("skills", [])):
-        bullets.append("Raise a $500 micro-campaign - replenish food and supply budget in 30 days.")
+        bullets.append("Generate a $500 micro-campaign to replenish supply budgets inside 30 days.")
     else:
-        bullets.append("Coordinate 3 volunteer buddies - onboard new helpers within the first month.")
+        bullets.append("Onboard 3 volunteer buddies to expand coverage by the end of month one.")
 
     return bullets
 
@@ -331,14 +341,16 @@ def _compose_email_bodies(org_info: dict, student_profile: dict, tone: str) -> s
         "I can cover two weekend adoption shifts (3 hours each) and deliver a 2-week social media set "
         "with 5 posts and 2 reels spotlighting priority pets."
     )
-    cta_line = f"Could we schedule a quick 15-minute call {availability} to align on the best next step?"
+    availability_line = "I'm available Wed–Thu 4–6 pm PT or Sat 10–12."
+    cta_line = "Could we schedule a quick 15-minute call Wed–Thu 4–6 pm PT or Sat 10–12 to align on the best next step?"
 
     body_lines = [
         opening,
         "",
         f"My name is {student_name}, {grade_phrase} passionate about {causes_phrase}.",
         offer_line,
-        "I'm ready to help organise a $500 mini-fundraiser to restock supplies within 30 days.",
+        availability_line,
+        "I'm ready to help organize a $500 mini-fundraiser to restock supplies within 30 days.",
         cta_line,
         "",
         closing,
@@ -368,6 +380,8 @@ def assemble_report(output: dict, student_name: str) -> str:
     report.append(f"# {org_name} — Opportunity Brief")
 
     summary_meta = output.get("org_summary_meta") or {}
+    if summary_meta.get("confidence") in {"Low", "Medium"}:
+        report.append("[⚠] Verify mission data before outreach.")
     mission_line = f"**Mission:** {output.get('org_summary', 'Not found')}"
     if summary_meta.get("confidence"):
         mission_line += f" (Confidence: {summary_meta['confidence']})"
