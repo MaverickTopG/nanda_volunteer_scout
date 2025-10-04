@@ -1,0 +1,164 @@
+{
+  "org_name": "Milo Foundation",
+  "org_summary": "The Milo Foundation is a 501(c)(3) non-profit, no-kill organization dedicated to rescuing dogs and cats from high-kill shelters and providing them with a second chance at finding loving homes. They also offer sanctuary for pets not ready for adoption and educate the public on responsible pet guardianship.",
+  "org_summary_meta": {
+    "confidence": "High",
+    "source_url": "https://www.milofoundation.org/about-us"
+  },
+  "org_contacts": {
+    "email": {
+      "value": null,
+      "confidence": "Low",
+      "source_url": "https://www.milofoundation.org/contact-us",
+      "pretty": null
+    },
+    "phone": {
+      "value": "+15109002275",
+      "confidence": "High",
+      "source_url": "https://www.milofoundation.org/contact-us",
+      "pretty": "(510) 900-2275"
+    },
+    "address": null,
+    "social": []
+  },
+  "opportunities": [
+    {
+      "title": "Volunteer",
+      "summary": "Join us as a volunteer to help provide daily animal care, dog walking, cat socialization, and adoption support.",
+      "requirements": [
+        "Must be at least 12 years old for cat volunteers (with a parent/guardian)",
+        "Must be at least 16 years old for dog volunteers (with parental permission if under 18)"
+      ],
+      "commitment": "Various shifts available including weekly, daily, and on-call.",
+      "how_to_apply": "Complete our Volunteer Application online.",
+      "source_url": "https://www.milofoundation.org/volunteer-application",
+      "confidence": "High",
+      "summary_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/volunteer-application"
+      },
+      "requirements_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/volunteer-application"
+      },
+      "commitment_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/volunteer-application"
+      },
+      "how_to_apply_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/volunteer-application"
+      }
+    },
+    {
+      "title": "Dog Adoption",
+      "summary": "Adopt a dog or puppy from Milo and help save a homeless pet. Complete the Dog Adoption Application.",
+      "requirements": [],
+      "commitment": null,
+      "how_to_apply": "Stop by during open hours or complete an application ahead of time.",
+      "source_url": "https://www.milofoundation.org/",
+      "confidence": "High",
+      "summary_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/"
+      },
+      "requirements_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/"
+      },
+      "commitment_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/"
+      },
+      "how_to_apply_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/"
+      }
+    },
+    {
+      "title": "Foster",
+      "summary": "Foster a dog or cat to help save lives and create more space at the adoption center.",
+      "requirements": [
+        "Must have time to devote to a pet."
+      ],
+      "commitment": null,
+      "how_to_apply": "Complete our Foster Application online.",
+      "source_url": "https://www.milofoundation.org/dog-cat-foster-program",
+      "confidence": "High",
+      "summary_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/dog-cat-foster-program"
+      },
+      "requirements_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/dog-cat-foster-program"
+      },
+      "commitment_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/dog-cat-foster-program"
+      },
+      "how_to_apply_meta": {
+        "confidence": "High",
+        "source_url": "https://www.milofoundation.org/dog-cat-foster-program"
+      }
+    }
+  ],
+  "fit_assessment": [
+    "Staff two 3-hour weekends shifts - stabilise kennel coverage in month one.",
+    "Deliver 5 posts and 2 reels - boost adoption event reach by 25%.",
+    "Raise a $500 micro-campaign - replenish food and supply budget in 30 days."
+  ],
+  "email_drafts": {
+    "warm_concise": {
+      "subject": "Excited to volunteer with Milo Foundation",
+      "body": "Hi Milo Foundation Team!\n\nMy name is Jordan Doe, an 11th-grader passionate about animal welfare, community service.\nI can cover two weekend adoption shifts (3 hours each) and deliver a 2-week social media set with 5 posts and 2 reels spotlighting priority pets.\nI'm ready to help organise a $500 mini-fundraiser to restock supplies within 30 days.\nCould we schedule a quick 15-minute call weekends to align on the best next step?\n\nThanks so much!\nJordan Doe"
+    },
+    "professional_crisp": {
+      "subject": "Volunteer support for Milo Foundation",
+      "body": "Dear Milo Foundation Team,\n\nMy name is Jordan Doe, an 11th-grader passionate about animal welfare, community service.\nI can cover two weekend adoption shifts (3 hours each) and deliver a 2-week social media set with 5 posts and 2 reels spotlighting priority pets.\nI'm ready to help organise a $500 mini-fundraiser to restock supplies within 30 days.\nCould we schedule a quick 15-minute call weekends to align on the best next step?\n\nBest regards,\nJordan Doe"
+    }
+  },
+  "report_path": null,
+  "sources": [
+    {
+      "title": "Home - The Milo Foundation",
+      "url": "https://www.milofoundation.org/"
+    },
+    {
+      "title": "Volunteer Application - The Milo Foundation",
+      "url": "https://www.milofoundation.org/volunteer-application"
+    },
+    {
+      "title": "Pet Foster Program - The Milo Foundation",
+      "url": "https://www.milofoundation.org/dog-cat-foster-program"
+    },
+    {
+      "title": "Contact Us - The Milo Foundation",
+      "url": "https://www.milofoundation.org/contact-us"
+    },
+    {
+      "title": "Volunteer Program - The Milo Foundation",
+      "url": "https://www.milofoundation.org/volunteer-program"
+    },
+    {
+      "title": "About Us - The Milo Foundation",
+      "url": "https://www.milofoundation.org/about-us"
+    },
+    {
+      "title": "FAQs Volunteer - The Milo Foundation",
+      "url": "https://www.milofoundation.org/faqs-volunteer"
+    },
+    {
+      "title": "Dogs for Adoption -",
+      "url": "https://www.milofoundation.org/dogs-for-adoption"
+    },
+    {
+      "title": "Cats for Adoption - The Milo Foundation",
+      "url": "https://www.milofoundation.org/cats-for-adoption"
+    },
+    {
+      "title": "Pet Adoption Application - The Milo Foundation",
+      "url": "https://www.milofoundation.org/pet-adoption-application"
+    }
+  ]
+}

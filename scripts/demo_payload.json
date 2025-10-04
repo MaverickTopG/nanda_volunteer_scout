@@ -1,0 +1,14 @@
+{
+  "input": {
+    "target_url": "https://www.milofoundation.org",
+    "student_profile": {
+      "name": "Jordan Doe",
+      "grade": 11,
+      "skills": ["animal care", "social media", "fundraising"],
+      "causes": ["animal welfare", "community service"],
+      "availability": "weekends"
+    },
+    "output_format": "both",
+    "paste_text": null
+  }
+}

@@ -1,0 +1,7 @@
+crawl_caps:
+  max_pages: 10
+  max_depth: 3
+  char_limit: 250000
+
+timeouts:
+  http_get: 20

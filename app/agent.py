@@ -1,122 +1,197 @@
+
 import os
 import json
-from typing import TypedDict, List, Optional
-from langgraph.graph import StateGraph, END
+from typing import TypedDict, Annotated, List, Optional
+
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
+from langgraph.graph import StateGraph, END
+from langgraph.graph.message import add_messages
 
-from .tools import crawl_website, safe_parse_org_info, draft_emails, assemble_report, save_report_locally
 from .schemas import StudentProfile, AgentOutput
+from .tools import (
+    crawl_website,
+    get_llm,
+    safe_parse_org_info,
+    normalize_data,
+    enrich_agent_output,
+    generate_fit_assessment,
+    draft_emails,
+    assemble_report,
+    save_report_locally,
+    save_report_to_s3
+)
+from .config import load_config
 
-# --- 1. Define Graph State (Corrected) ---
-
-class GraphState(TypedDict):
-    """Defines the state that is passed between nodes in the graph."""
+# --- Agent State ---
+class AgentState(TypedDict):
     target_url: str
     student_profile: StudentProfile
+    scraped_data: dict
+    structured_data: AgentOutput
+    fit_assessment: List[str]
+    email_drafts: dict
+    report: str
+    report_path: str
     output_format: str
-    crawled_text: str
-    sources: List[str]
-    raw_llm_output: str # Added missing key
-    agent_output: Optional[AgentOutput] = None
-    final_report: Optional[str] = None
-    report_path: Optional[str] = None
-    error_message: Optional[str] = None
+    text_input: Optional[str]  # For fallback
 
-# --- 2. Define Graph Nodes (Corrected) ---
+# --- Agent Nodes ---
 
-def get_llm(temperature=0.2):
-    if os.getenv("OPENAI_API_KEY"):
-        from langchain_openai import ChatOpenAI
-        return ChatOpenAI(model=os.getenv("MODEL_NAME", "gpt-4o-mini"), temperature=temperature)
-    return None
+def crawl_node(state: AgentState):
+    """Crawls the website and populates scraped_data in the state."""
+    print("--- Crawling Website ---")
+    config = load_config()
+    try:
+        scraped_data = crawl_website(
+            start_url=state["target_url"],
+            max_pages=config.crawl_caps.max_pages,
+            max_depth=config.crawl_caps.max_depth,
+            char_limit=config.crawl_caps.char_limit,
+            timeout=config.timeouts.http_get
+        )
+    except Exception as e:
+        print(f"Crawl failed: {e}")
+        scraped_data = {"text": "", "sources": []}
+    return {"scraped_data": scraped_data}
 
-def crawl_node(state: GraphState):
-    print("--- CRAWLING ---")
-    url = state["target_url"]
-    crawl_result = crawl_website(url)
-    return {"crawled_text": crawl_result["text"], "sources": crawl_result["sources"]}
+def fallback_node(state: AgentState):
+    """Handles the case where crawling fails and uses provided text instead."""
+    print("--- Crawling Failed, Using Fallback Text ---")
+    if not state.get("text_input"):
+        raise ValueError("Crawling failed and no fallback text was provided.")
+    
+    text = state["text_input"]
+    scraped_data = {"text": text, "sources": ["user_provided_text"]}
+    return {"scraped_data": scraped_data}
 
-def extraction_node(state: GraphState):
-    print("--- EXTRACTING --- ")
+def extraction_node(state: AgentState):
+    """Extracts structured information from scraped text using an LLM."""
+    print("--- Extracting Information ---")
     llm = get_llm()
-    if not llm: return {"error_message": "LLM not configured."}
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", "You are an expert research assistant... Your output must be a single JSON object matching the AgentOutput schema."),
-        ("human", "Please extract all information from the following text based on the user's request.\nText: {page_text}\nProfile: {profile}\nSchema: {schema}")
+    if not llm:
+        raise ValueError("LLM not available.")
+
+    extraction_prompt = ChatPromptTemplate.from_messages([
+        ("system", "You are an expert data extractor. Your goal is to extract structured information from the provided text based on the user's desired JSON schema. For each field, specify a confidence level (High, Medium, or Low)."),
+        ("human", "Please extract the information from the following text based on the provided schema.\n\nText:\n{text}\n\nSchema:\n{schema}")
     ])
-    extractor = prompt | llm | StrOutputParser()
-    raw_output = extractor.invoke({
-        "page_text": state["crawled_text"],
-        "profile": state["student_profile"].model_dump_json(indent=2),
-        "schema": json.dumps(AgentOutput.model_json_schema(), indent=2)
+    
+    chain = extraction_prompt | llm
+
+    raw_output = chain.invoke({
+        "text": state["scraped_data"]["text"],
+        "schema": AgentOutput.model_json_schema()
     })
-    return {"raw_llm_output": raw_output}
 
-def validation_and_enrichment_node(state: GraphState):
-    print("--- VALIDATING & ENRICHING --- ")
-    parsed_data = safe_parse_org_info(state["raw_llm_output"])
-    if "error" in parsed_data:
-        return {"error_message": parsed_data["error"]}
+    structured_data = safe_parse_org_info(raw_output.content)
+    structured_data = enrich_agent_output(
+        structured_data,
+        state["scraped_data"].get("sources", []),
+        state["student_profile"],
+    )
+
+    return {"structured_data": structured_data}
+
+def normalization_node(state: AgentState):
+    """Normalizes the extracted data."""
+    print("--- Normalizing Data ---")
+    normalized_data = normalize_data(state["structured_data"])
+    return {"structured_data": normalized_data}
+
+def fit_assessment_node(state: AgentState):
+    """Generates a fit assessment for the student."""
+    print("--- Generating Fit Assessment ---")
+    fit_assessment = generate_fit_assessment(
+        org_info=state["structured_data"].model_dump(mode='json'),
+        student_profile=state["student_profile"]
+    )
     
-    parsed_data['sources'] = state['sources']
-    emails = draft_emails(parsed_data, state["student_profile"].model_dump())
-    parsed_data['email_drafts'] = emails
+    updated_data = state["structured_data"]
+    updated_data.fit_assessment = fit_assessment
     
-    return {"agent_output": AgentOutput.model_validate(parsed_data)}
+    return {"structured_data": updated_data}
 
-def report_node(state: GraphState):
-    print("--- ASSEMBLING REPORT --- ")
-    report_content = assemble_report(state["agent_output"].model_dump(), state["student_profile"].name)
-    return {"final_report": report_content}
+def email_drafting_node(state: AgentState):
+    """Drafts outreach emails."""
+    print("--- Drafting Emails ---")
+    email_drafts = draft_emails(
+        org_info=state["structured_data"].model_dump(mode='json'),
+        student_profile=state["student_profile"]
+    )
+    
+    updated_data = state["structured_data"]
+    updated_data.email_drafts = email_drafts
+    
+    return {"structured_data": updated_data}
 
-def save_report_node(state: GraphState):
-    print("--- SAVING REPORT --- ")
-    org_name = state["agent_output"].org_name
-    report_path = save_report_locally(state["final_report"], org_name)
-    final_output_with_path = state["agent_output"].model_copy()
-    final_output_with_path.report_path = report_path
-    return {"agent_output": final_output_with_path}
+def report_assembly_node(state: AgentState):
+    """Assembles the final report and saves it."""
+    print("--- Assembling Report ---")
+    report_content = assemble_report(
+        output=state["structured_data"].model_dump(mode='json'),
+        student_name=state["student_profile"]["name"]
+    )
+    
+    org_name = state["structured_data"].org_name
+    report_paths = save_report_locally(
+        report_content,
+        org_name,
+        state["structured_data"].model_dump(mode='json')
+    )
+    report_path = report_paths.get('md', 'No path found')
+    
+    # Optional: Save to S3
+    if os.getenv("S3_BUCKET"):
+        s3_url = save_report_to_s3(report_content, org_name)
+        if "Error" not in s3_url and "not found" not in s3_url:
+            report_path = s3_url
 
-# --- 3. Build the Graph ---
+    updated_data = state["structured_data"]
+    updated_data.report_path = report_path
+    
+    return {"report": report_content, "report_path": report_path, "structured_data": updated_data}
 
-workflow = StateGraph(GraphState)
-workflow.add_node("crawl", crawl_node)
-workflow.add_node("extract", extraction_node)
-workflow.add_node("validate_and_enrich", validation_and_enrichment_node)
-workflow.add_node("assemble_report", report_node)
-workflow.add_node("save_report", save_report_node)
+def should_fallback(state: AgentState) -> str:
+    """Determines whether to use the fallback text input."""
+    if not state["scraped_data"]["text"] and state.get("text_input"):
+        return "fallback"
+    return "extract"
 
-workflow.set_entry_point("crawl")
-workflow.add_edge("crawl", "extract")
-workflow.add_edge("extract", "validate_and_enrich")
-workflow.add_edge("validate_and_enrich", "assemble_report")
-workflow.add_edge("assemble_report", "save_report")
-workflow.add_edge("save_report", END)
+# --- Graph Definition ---
+graph = StateGraph(AgentState)
+graph.add_node("crawl", crawl_node)
+graph.add_node("fallback", fallback_node)
+graph.add_node("extract", extraction_node)
+graph.add_node("assess_fit", fit_assessment_node)
+graph.add_node("draft_emails", email_drafting_node)
+graph.add_node("assemble_report", report_assembly_node)
 
-app = workflow.compile()
+graph.set_entry_point("crawl")
+graph.add_conditional_edges(
+    "crawl",
+    should_fallback,
+    {
+        "fallback": "fallback",
+        "extract": "extract",
+    },
+)
+graph.add_edge("fallback", "extract")
+graph.add_node("normalize", normalization_node)
+graph.add_edge("extract", "normalize")
+graph.add_edge("normalize", "assess_fit")
+graph.add_edge("assess_fit", "draft_emails")
+graph.add_edge("draft_emails", "assemble_report")
+graph.add_edge("assemble_report", END)
 
-# --- 4. Main Entrypoint (Corrected) ---
+app = graph.compile()
 
-def run_agent_graph(target_url: str, student_profile: dict, output_format: str = "both") -> dict:
-    """Runs the full agent graph and returns the final, validated AgentOutput."""
-    load_env()
+def run_agent_graph(target_url: str, student_profile: dict, output_format: str = "both", text_input: Optional[str] = None) -> dict:
+    """Runs the Volunteer Scout agent graph."""
     inputs = {
         "target_url": target_url,
-        "student_profile": StudentProfile.model_validate(student_profile),
-        "output_format": output_format
+        "student_profile": student_profile,
+        "output_format": output_format,
+        "text_input": text_input
     }
     final_state = app.invoke(inputs)
-    if final_state.get("agent_output"):
-        return final_state["agent_output"].model_dump()
-    else:
-        return {"error": final_state.get("error_message", "Unknown error occurred.")}
-
-def load_env(file_path='service.env'):
-    if os.path.exists(file_path):
-        with open(file_path) as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith('#'):
-                    key, value = line.split('=', 1)
-                    os.environ.setdefault(key.strip(), value.strip())
+    return final_state["structured_data"].model_dump(mode='json')

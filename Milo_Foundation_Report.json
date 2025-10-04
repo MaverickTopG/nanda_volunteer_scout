@@ -1,0 +1,80 @@
+{
+  "org_name": "Milo Foundation",
+  "org_summary": "The Milo Foundation is a 501(c)(3) non-profit, no-kill organization providing a second chance for homeless pets throughout California. They rescue dogs and cats from high-kill animal shelters and adopt them to loving homes best suited to provide lifetime care, while also educating the public about responsible pet guardianship.",
+  "org_contacts": {
+    "email": null,
+    "phone": {
+      "value": "5109002275",
+      "confidence": "High",
+      "source_url": null
+    },
+    "address": null,
+    "social": []
+  },
+  "opportunities": [
+    {
+      "title": "Volunteer",
+      "summary": "Join us as a volunteer and help our homeless pets find their forever homes! Volunteers provide daily animal care, dog walking, cat socialization, and adoption support.",
+      "requirements": [
+        "Must be at least 12 years old for cat volunteers (with a parent or guardian)",
+        "Must be at least 16 years old for dog volunteers (with parental permission if under 18)"
+      ],
+      "commitment": "Various shifts available including weekly, daily, and on-call.",
+      "how_to_apply": "Complete our Volunteer Application and we\u2019ll follow-up within 2 weeks to schedule your Volunteer Orientation.",
+      "source_url": null,
+      "confidence": "High"
+    },
+    {
+      "title": "Foster",
+      "summary": "Fostering a family is super helpful in saving many lives! We welcome you to foster, whether you are new to companion animals or you grew up on a busy farm.",
+      "requirements": [
+        "Must have time to devote to a pet",
+        "Must complete a Foster Application"
+      ],
+      "commitment": "Fostering can be for a month or shorter time frames for cats, dogs, kittens, and puppies.",
+      "how_to_apply": "Complete our Foster Application and we\u2019ll follow-up within 2 weeks to provide more information on next steps.",
+      "source_url": null,
+      "confidence": "High"
+    },
+    {
+      "title": "Dog Adoption",
+      "summary": "Adopt a dog or puppy from Milo and help save a homeless pet. Please complete our Dog Adoption Application.",
+      "requirements": [
+        "Complete Dog Adoption Application",
+        "No appointment needed to visit"
+      ],
+      "commitment": null,
+      "how_to_apply": "Stop by during open hours and we\u2019ll assist you as soon as possible.",
+      "source_url": null,
+      "confidence": "High"
+    }
+  ],
+  "fit_assessment": [
+    "Assist in animal care during weekend adoption events and shelter activities.",
+    "Create engaging social media posts to promote adoptable pets and events.",
+    "Organize a fundraising campaign to support shelter operations and animal care."
+  ],
+  "email_drafts": {
+    "warm_concise": {
+      "subject": "Volunteering Inquiry for Milo Foundation",
+      "body": "Subject: Excited to Volunteer with Milo Foundation!\n\nHi there!\n\nMy name is Jordan Doe, and I\u2019m an 11th grader passionate about animal welfare and community service. I have skills in animal care, social media, and fundraising, which I believe could greatly benefit the Milo Foundation\u2019s mission.\n\nI\u2019m eager to assist during weekend adoption events, create engaging social media content to promote adoptable pets, and help organize fundraising campaigns to support your wonderful work.\n\nCould we discuss how I might contribute to your team? I\u2019d love to hear more about the volunteer opportunities available!\n\nThank you for your time!\n\nBest,  \nJordan Doe  \n[Your Contact Information]"
+    },
+    "professional_crisp": {
+      "subject": "Inquiry Regarding Volunteer Opportunities at Milo Foundation",
+      "body": "Subject: Volunteer Opportunities at Milo Foundation\n\nDear Milo Foundation Team,\n\nMy name is Jordan Doe, and I am an 11th grader passionate about animal welfare and community service. I have skills in animal care, social media, and fundraising, which I believe align perfectly with your mission of providing second chances for homeless pets.\n\nI am particularly interested in volunteering on weekends to assist with animal care during adoption events and creating engaging social media content to promote adoptable pets. I would love to learn more about available opportunities and how I can contribute to your important work.\n\nThank you for your time, and I look forward to your response.\n\nBest,  \nJordan Doe  \n[Your Contact Information]\n\nIf I don\u2019t hear back, I\u2019ll check in next week."
+    }
+  },
+  "report_path": null,
+  "sources": [
+    "https://www.milofoundation.org/faqs-volunteer/",
+    "https://www.milofoundation.org/contact-us/",
+    "https://www.milofoundation.org/volunteer-program",
+    "https://www.milofoundation.org/volunteer-application/",
+    "https://www.milofoundation.org/dogs-for-adoption/",
+    "https://www.milofoundation.org/",
+    "https://www.milofoundation.org/about-us/",
+    "https://www.milofoundation.org/cats-for-adoption/",
+    "https://www.milofoundation.org/volunteer-program/",
+    "https://www.milofoundation.org/dog-cat-foster-program/"
+  ]
+}

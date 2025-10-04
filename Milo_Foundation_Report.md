@@ -1,31 +1,30 @@
 # Milo Foundation — Opportunity Brief
-**Mission:** The Milo Foundation is a 501(c)(3) non-profit, no-kill organization dedicated to rescuing homeless pets throughout California. They provide veterinary care, foster programs, and education on responsible pet guardianship, adopting out approximately 1,800 animals each year.
+**Mission:** The Milo Foundation is a 501(c)(3) non-profit, no-kill organization providing a second chance for homeless pets throughout California. They rescue dogs and cats from high-kill animal shelters and adopt them to loving homes best suited to provide lifetime care, while also educating the public about responsible pet guardianship.
 
 ## Contacts
-- **Email:** None
-- **Phone:** 510-900-2275
+- **Phone:** 5109002275 (Confidence: High)
 
 ## Opportunities
 
-### Dog Adoption
-> Adopt a dog or puppy from Milo and help save a homeless pet. Complete the Dog Adoption Application to facilitate your visit.
-- **Commitment:** None
-- **Apply:** Visit Milo Point Richmond during open hours.
+### Volunteer (Confidence: High)
+> Join us as a volunteer and help our homeless pets find their forever homes! Volunteers provide daily animal care, dog walking, cat socialization, and adoption support.
+- **Commitment:** Various shifts available including weekly, daily, and on-call.
+- **Apply:** Complete our Volunteer Application and we’ll follow-up within 2 weeks to schedule your Volunteer Orientation.
 
-### Volunteer
-> Join as a volunteer to provide daily animal care, dog walking, cat socialization, and adoption support. Opportunities include weekly, daily, and on-call shifts.
-- **Commitment:** None
-- **Apply:** Complete the online volunteer application.
+### Foster (Confidence: High)
+> Fostering a family is super helpful in saving many lives! We welcome you to foster, whether you are new to companion animals or you grew up on a busy farm.
+- **Commitment:** Fostering can be for a month or shorter time frames for cats, dogs, kittens, and puppies.
+- **Apply:** Complete our Foster Application and we’ll follow-up within 2 weeks to provide more information on next steps.
 
-### Foster Care
-> Foster dogs and cats to help prepare them for adoption. Milo covers veterinary costs while fostering.
+### Dog Adoption (Confidence: High)
+> Adopt a dog or puppy from Milo and help save a homeless pet. Please complete our Dog Adoption Application.
 - **Commitment:** None
-- **Apply:** Complete the Foster Application and wait for follow-up.
+- **Apply:** Stop by during open hours and we’ll assist you as soon as possible.
 
-## Fit for Alex Doe
-- The organization focuses on animal welfare, aligning with the user's interest in animal welfare.
-- Milo Foundation offers flexible volunteer opportunities that can fit into the user's availability on weekends.
-- The organization provides training and support for volunteers, which can help the user develop their skills in community outreach and event organizing.
+## Fit for Jordan Doe
+- Assist in animal care during weekend adoption events and shelter activities.
+- Create engaging social media posts to promote adoptable pets and events.
+- Organize a fundraising campaign to support shelter operations and animal care.
 
 ## Email Drafts
 
@@ -34,20 +33,20 @@
 
 ---
 
-Subject: Excited to Volunteer at Milo Foundation!
+Subject: Excited to Volunteer with Milo Foundation!
 
-Hello Milo Foundation Team,
+Hi there!
 
-I hope this message finds you well! My name is Alex Doe, and I am passionate about animal welfare. I would love to contribute my skills in social media management, community outreach, and event organizing to support your incredible mission of rescuing homeless pets.
+My name is Jordan Doe, and I’m an 11th grader passionate about animal welfare and community service. I have skills in animal care, social media, and fundraising, which I believe could greatly benefit the Milo Foundation’s mission.
 
-I am available to volunteer on weekends and after 4 PM on weekdays, and I believe my experience can help raise awareness and engage the community around your initiatives.
+I’m eager to assist during weekend adoption events, create engaging social media content to promote adoptable pets, and help organize fundraising campaigns to support your wonderful work.
 
-Could you please share the next steps to get involved? I’m eager to make a difference!
+Could we discuss how I might contribute to your team? I’d love to hear more about the volunteer opportunities available!
 
 Thank you for your time!
 
-Warm regards,  
-Alex Doe  
+Best,  
+Jordan Doe  
 [Your Contact Information]
 
 ---
@@ -57,18 +56,18 @@ Alex Doe
 
 ---
 
-Subject: Volunteer Application Inquiry
+Subject: Volunteer Opportunities at Milo Foundation
 
 Dear Milo Foundation Team,
 
-My name is Alex Doe, and I am eager to volunteer with the Milo Foundation. Your mission of rescuing homeless pets resonates deeply with my passion for animal welfare. I have skills in social media management, community outreach, and event organizing, which I believe could enhance your outreach efforts.
+My name is Jordan Doe, and I am an 11th grader passionate about animal welfare and community service. I have skills in animal care, social media, and fundraising, which I believe align perfectly with your mission of providing second chances for homeless pets.
 
-I am available on weekends and after 4 PM on weekdays, making me well-suited for flexible volunteer opportunities. I would appreciate guidance on the application process and any specific roles where my skills might be beneficial.
+I am particularly interested in volunteering on weekends to assist with animal care during adoption events and creating engaging social media content to promote adoptable pets. I would love to learn more about available opportunities and how I can contribute to your important work.
 
-Thank you for your time. I look forward to your response!
+Thank you for your time, and I look forward to your response.
 
 Best,  
-Alex Doe  
+Jordan Doe  
 [Your Contact Information]
 
 If I don’t hear back, I’ll check in next week.
@@ -76,11 +75,13 @@ If I don’t hear back, I’ll check in next week.
 ---
 
 ## Sources
-- https://www.milofoundation.org/volunteer-application/
 - https://www.milofoundation.org/faqs-volunteer/
-- https://www.milofoundation.org/
-- https://www.milofoundation.org/volunteer-program/
-- https://www.milofoundation.org/volunteer-program
-- https://www.milofoundation.org/about-us/
-- https://www.milofoundation.org/dog-cat-foster-program/
 - https://www.milofoundation.org/contact-us/
+- https://www.milofoundation.org/volunteer-program
+- https://www.milofoundation.org/volunteer-application/
+- https://www.milofoundation.org/dogs-for-adoption/
+- https://www.milofoundation.org/
+- https://www.milofoundation.org/about-us/
+- https://www.milofoundation.org/cats-for-adoption/
+- https://www.milofoundation.org/volunteer-program/
+- https://www.milofoundation.org/dog-cat-foster-program/
